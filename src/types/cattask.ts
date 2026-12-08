@@ -4,6 +4,7 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'evanfromthecatattack@gmail.com';
 export const TEAM_ID = 'FRC451' as const;
 
 export const LOGO_URL = `${import.meta.env.BASE_URL}assets/aistudio/Cat_Attack_Cathead_color_raster__1__ac07ef9a.png`;
+export const APP_LOGO_URL = `${import.meta.env.BASE_URL}src/assets/images/cattask_app_logo_1796697084842.jpg`;
 
 export type TaskStatus =
   | 'Not Started'

@@ -11,8 +11,8 @@ import {
   collection,
   limit,
   onSnapshot,
-  orderBy,
   query,
+  where,
 } from 'firebase/firestore';
 import { useApp } from '../context/AppContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -28,7 +28,20 @@ import {
   TaskMessage,
   TaskPriority,
   TaskStatus,
+  TEAM_ID,
 } from '../types/cattask';
+
+function getTimestampMillis(ts: unknown): number {
+  if (
+    ts &&
+    typeof ts === 'object' &&
+    'toMillis' in ts &&
+    typeof (ts as { toMillis: () => number }).toMillis === 'function'
+  ) {
+    return (ts as { toMillis: () => number }).toMillis();
+  }
+  return Date.now();
+}
 
 interface TaskDrawerModalProps {
   workspaceId: string;
@@ -60,18 +73,22 @@ export function TaskDrawerModal({
     const path = `workspaces/${workspaceId}/tasks/${task.id}/messages`;
     const q = query(
       collection(db, path),
-      orderBy('createdAt', 'asc'),
+      where('teamId', '==', TEAM_ID),
       limit(100)
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
-        setMessages(
-          snap.docs.map((d) => ({
+        const list = snap.docs
+          .map((d) => ({
             id: d.id,
             ...(d.data() as Omit<TaskMessage, 'id'>),
           }))
-        );
+          .sort(
+            (a, b) =>
+              getTimestampMillis(a.createdAt) - getTimestampMillis(b.createdAt)
+          );
+        setMessages(list);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, path);
@@ -85,18 +102,22 @@ export function TaskDrawerModal({
     const path = `workspaces/${workspaceId}/tasks/${task.id}/activity`;
     const q = query(
       collection(db, path),
-      orderBy('createdAt', 'desc'),
+      where('teamId', '==', TEAM_ID),
       limit(100)
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
-        setActivities(
-          snap.docs.map((d) => ({
+        const list = snap.docs
+          .map((d) => ({
             id: d.id,
             ...(d.data() as Omit<TaskActivity, 'id'>),
           }))
-        );
+          .sort(
+            (a, b) =>
+              getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt)
+          );
+        setActivities(list);
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, path);

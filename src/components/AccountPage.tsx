@@ -6,9 +6,9 @@ import {
   doc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { useApp } from '../context/AppContext';
@@ -20,6 +20,18 @@ import {
   VIEW_TABS,
   ViewTabId,
 } from '../types/cattask';
+
+function getTimestampMillis(ts: unknown): number {
+  if (
+    ts &&
+    typeof ts === 'object' &&
+    'toMillis' in ts &&
+    typeof (ts as { toMillis: () => number }).toMillis === 'function'
+  ) {
+    return (ts as { toMillis: () => number }).toMillis();
+  }
+  return Date.now();
+}
 
 export function AccountPage() {
   const { userAccount, isAdmin, setThemeMode, navigate, pushToast } = useApp();
@@ -47,18 +59,22 @@ export function AccountPage() {
     const path = `users/${userAccount.uid}/activity`;
     const q = query(
       collection(db, path),
-      orderBy('createdAt', 'desc'),
+      where('actorUid', '==', userAccount.uid),
       limit(60)
     );
     const unsub = onSnapshot(
       q,
       (snap) => {
-        setActivities(
-          snap.docs.map((d) => ({
+        const list = snap.docs
+          .map((d) => ({
             id: d.id,
             ...(d.data() as Omit<UserActivity, 'id'>),
           }))
-        );
+          .sort(
+            (a, b) =>
+              getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt)
+          );
+        setActivities(list);
         setLoadingLog(false);
       },
       (error) => {

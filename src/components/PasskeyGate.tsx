@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Eye, EyeOff, KeyRound, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { LOGO_URL } from '../types/cattask';
+import { APP_LOGO_URL, LOGO_URL } from '../types/cattask';
 
 export function PasskeyGate() {
   const {
@@ -32,12 +32,14 @@ export function PasskeyGate() {
     <div className="min-h-screen flex flex-col justify-between bg-slate-50 dark:bg-[#09090B] text-slate-900 dark:text-zinc-100 p-4 sm:p-8">
       <div className="flex items-center justify-between max-w-5xl w-full mx-auto">
         <div className="flex items-center gap-3">
-          <img
-            src={LOGO_URL}
-            alt="FRC Team 451 Cat Attack Logo"
-            referrerPolicy="no-referrer"
-            className="w-9 h-9 object-contain shrink-0"
-          />
+          <div className="w-9 h-9 rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800 shrink-0">
+            <img
+              src={APP_LOGO_URL}
+              alt="CatTask App Logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover scale-[1.22]"
+            />
+          </div>
           <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
             CatTask
           </span>

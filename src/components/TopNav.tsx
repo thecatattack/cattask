@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { LogOut, Moon, Shield, Sun, User as UserIcon } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { LOGO_URL } from '../types/cattask';
+import { APP_LOGO_URL } from '../types/cattask';
 
 export function TopNav() {
   const {
@@ -28,12 +28,14 @@ export function TopNav() {
           onClick={() => navigate('#/workspaces')}
           className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer group"
         >
-          <img
-            src={LOGO_URL}
-            alt="Cat Attack Logo"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 object-contain transition-transform duration-150 group-hover:scale-105"
-          />
+          <div className="w-8 h-8 rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800 shrink-0 transition-transform duration-150 group-hover:scale-105">
+            <img
+              src={APP_LOGO_URL}
+              alt="CatTask Logo"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover scale-[1.22]"
+            />
+          </div>
           <span className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white">
             CatTask
           </span>
