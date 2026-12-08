@@ -1,0 +1,442 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 3: Global Helpers & Primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'evanfromthecatattack@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isTeamMember() {
+      return isVerified() && (
+        isAdmin()
+        || (
+          exists(/databases/$(database)/documents/teamRoster/$(request.auth.uid))
+          && get(/databases/$(database)/documents/teamRoster/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidUserAccount(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'passkeyVerified',
+          'status', 'defaultTheme', 'defaultView', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'passkeyVerified',
+          'status', 'defaultTheme', 'defaultView', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.passkeyVerified is bool
+        && data.status in ['active', 'removed']
+        && data.defaultTheme in ['dark', 'light']
+        && data.defaultView in ['table', 'gantt', 'kanban', 'cards', 'calendar']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRosterMember(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'passkey', 'status', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'passkey', 'status', 'joinedAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.passkey is string && data.passkey == 'FRC451'
+        && data.status in ['active', 'removed']
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'passcode', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'passcode', 'grantedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.passcode is string && data.passcode == 'TCA451ADMIN'
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'teamId', 'name', 'description', 'enabledTabs', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'teamId', 'name', 'description', 'enabledTabs', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.teamId == 'FRC451'
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.enabledTabs is list
+        && data.enabledTabs.size() >= 1 && data.enabledTabs.size() <= 5
+        && data.enabledTabs.hasOnly(['table', 'gantt', 'kanban', 'cards', 'calendar'])
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskGroup(data, workspaceId) {
+      return data.keys().hasAll([
+          'teamId', 'workspaceId', 'title', 'color', 'orderIndex', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'teamId', 'workspaceId', 'title', 'color', 'orderIndex', 'createdAt', 'updatedAt'
+        ])
+        && data.teamId == 'FRC451'
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.color is string && data.color.size() >= 3 && data.color.size() <= 24
+        && data.orderIndex is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskItem(data, workspaceId) {
+      return data.keys().hasAll([
+          'teamId', 'workspaceId', 'groupId', 'title', 'supervisorEmail',
+          'assignedEmails', 'startDate', 'dueDate', 'status', 'priority',
+          'notes', 'orderIndex', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'teamId', 'workspaceId', 'groupId', 'title', 'supervisorEmail',
+          'assignedEmails', 'startDate', 'dueDate', 'status', 'priority',
+          'notes', 'orderIndex', 'createdByUid', 'createdByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.teamId == 'FRC451'
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.groupId is string && isValidId(data.groupId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.supervisorEmail is string && data.supervisorEmail.size() <= 150
+        && data.assignedEmails is list
+        && data.assignedEmails.size() <= 15
+        && (data.assignedEmails.size() == 0 || (data.assignedEmails[0] is string && data.assignedEmails[0].size() <= 150))
+        && data.startDate is string && data.startDate.size() <= 20
+        && data.dueDate is string && data.dueDate.size() <= 20
+        && data.status in ['Not Started', 'Working on It', 'Stuck', 'Ready for Review', 'Done']
+        && data.priority in ['Critical', 'High', 'Medium', 'Low']
+        && data.notes is string && data.notes.size() <= 4000
+        && data.orderIndex is number
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdByEmail is string && data.createdByEmail.size() >= 3 && data.createdByEmail.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskMessage(data, workspaceId, taskId) {
+      return data.keys().hasAll([
+          'teamId', 'workspaceId', 'taskId', 'authorUid', 'authorName', 'authorEmail', 'text', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'teamId', 'workspaceId', 'taskId', 'authorUid', 'authorName', 'authorEmail', 'text', 'createdAt'
+        ])
+        && data.teamId == 'FRC451'
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.taskId is string && data.taskId == taskId && isValidId(data.taskId)
+        && data.authorUid is string && data.authorUid == request.auth.uid
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.authorEmail is string && data.authorEmail.size() >= 3 && data.authorEmail.size() <= 150
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTaskActivity(data, workspaceId, taskId) {
+      return data.keys().hasAll([
+          'teamId', 'workspaceId', 'taskId', 'actorUid', 'actorName', 'actorEmail', 'action', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'teamId', 'workspaceId', 'taskId', 'actorUid', 'actorName', 'actorEmail', 'action', 'details', 'createdAt'
+        ])
+        && data.teamId == 'FRC451'
+        && data.workspaceId is string && data.workspaceId == workspaceId && isValidId(data.workspaceId)
+        && data.taskId is string && data.taskId == taskId && isValidId(data.taskId)
+        && data.actorUid is string && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 150
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserActivity(data, uid) {
+      return data.keys().hasAll([
+          'actorUid', 'workspaceId', 'workspaceName', 'taskId', 'taskTitle', 'action', 'details', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'actorUid', 'workspaceId', 'workspaceName', 'taskId', 'taskTitle', 'action', 'details', 'createdAt'
+        ])
+        && data.actorUid is string && data.actorUid == uid && data.actorUid == request.auth.uid
+        && data.workspaceId is string && isValidId(data.workspaceId)
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80
+        && data.taskId is string && data.taskId.size() <= 128
+        && data.taskTitle is string && data.taskTitle.size() <= 160
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUserAccount(incoming(), uid)
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'active'
+        && incoming().passkeyVerified == true
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/teamRoster/$(uid));
+
+      allow update: if isValidId(uid)
+        && isValidUserAccount(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(uid)
+            && incoming().status == existing().status
+            && incoming().passkeyVerified == existing().passkeyVerified
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'defaultTheme', 'defaultView', 'updatedAt'])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin();
+
+      match /activity/{activityId} {
+        allow get: if isValidId(uid) && isValidId(activityId) && (isOwner(uid) || isAdmin());
+        allow list: if isValidId(uid) && ((isOwner(uid) && resource.data.actorUid == request.auth.uid) || isAdmin());
+        allow create: if isValidId(uid) && isValidId(activityId)
+          && isOwner(uid)
+          && isTeamMember()
+          && isValidUserActivity(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(uid) && isValidId(activityId) && isAdmin();
+      }
+    }
+
+    match /teamRoster/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isTeamMember() || isAdmin());
+      allow list: if isAdmin() || (isTeamMember() && resource.data.status == 'active');
+
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidRosterMember(incoming(), uid)
+        && incoming().email == request.auth.token.email
+        && incoming().status == 'active'
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && (!exists(/databases/$(database)/documents/users/$(uid)) || get(/databases/$(database)/documents/users/$(uid)).data.status != 'removed');
+
+      allow update: if isValidId(uid)
+        && isValidRosterMember(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().passkey == existing().passkey
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isOwner(uid)
+            && existing().status == 'active'
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid)
+        && isVerified()
+        && isValidAdminGrant(incoming(), uid)
+        && incoming().grantedAt == request.time
+        && (
+          (isOwner(uid) && incoming().email == request.auth.token.email)
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isTeamMember();
+      allow list: if isTeamMember() && resource.data.teamId == 'FRC451';
+
+      allow create: if isValidId(workspaceId)
+        && isTeamMember()
+        && isValidWorkspace(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdByEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(workspaceId)
+        && isTeamMember()
+        && isValidWorkspace(incoming())
+        && incoming().teamId == existing().teamId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByEmail == existing().createdByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'enabledTabs', 'updatedAt']);
+
+      allow delete: if isValidId(workspaceId) && isTeamMember()
+        && (existing().createdByUid == request.auth.uid || isAdmin());
+
+      match /groups/{groupId} {
+        allow get: if isValidId(workspaceId) && isValidId(groupId) && isTeamMember();
+        allow list: if isValidId(workspaceId) && isTeamMember() && resource.data.teamId == 'FRC451';
+
+        allow create: if isValidId(workspaceId) && isValidId(groupId)
+          && isTeamMember()
+          && isValidTaskGroup(incoming(), workspaceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+
+        allow update: if isValidId(workspaceId) && isValidId(groupId)
+          && isTeamMember()
+          && isValidTaskGroup(incoming(), workspaceId)
+          && incoming().teamId == existing().teamId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'color', 'orderIndex', 'updatedAt']);
+
+        allow delete: if isValidId(workspaceId) && isValidId(groupId) && isTeamMember();
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(workspaceId) && isValidId(taskId) && isTeamMember();
+        allow list: if isValidId(workspaceId) && isTeamMember() && resource.data.teamId == 'FRC451';
+
+        allow create: if isValidId(workspaceId) && isValidId(taskId)
+          && isTeamMember()
+          && isValidTaskItem(incoming(), workspaceId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdByEmail == request.auth.token.email
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId));
+
+        allow update: if isValidId(workspaceId) && isValidId(taskId)
+          && isTeamMember()
+          && isValidTaskItem(incoming(), workspaceId)
+          && incoming().teamId == existing().teamId
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdByEmail == existing().createdByEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Inline Task Field Edit
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'groupId', 'supervisorEmail', 'assignedEmails',
+              'startDate', 'dueDate', 'status', 'priority', 'notes', 'orderIndex', 'updatedAt'
+            ])
+            || isAdmin()
+          );
+
+        allow delete: if isValidId(workspaceId) && isValidId(taskId) && isTeamMember();
+
+        match /messages/{messageId} {
+          allow get: if isValidId(workspaceId) && isValidId(taskId) && isValidId(messageId) && isTeamMember();
+          allow list: if isValidId(workspaceId) && isValidId(taskId) && isTeamMember() && resource.data.teamId == 'FRC451';
+
+          allow create: if isValidId(workspaceId) && isValidId(taskId) && isValidId(messageId)
+            && isTeamMember()
+            && isValidTaskMessage(incoming(), workspaceId, taskId)
+            && incoming().authorEmail == request.auth.token.email
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/tasks/$(taskId));
+
+          allow delete: if isValidId(workspaceId) && isValidId(taskId) && isValidId(messageId)
+            && (existing().authorUid == request.auth.uid || isAdmin());
+        }
+
+        match /activity/{activityId} {
+          allow get: if isValidId(workspaceId) && isValidId(taskId) && isValidId(activityId) && isTeamMember();
+          allow list: if isValidId(workspaceId) && isValidId(taskId) && isTeamMember() && resource.data.teamId == 'FRC451';
+
+          allow create: if isValidId(workspaceId) && isValidId(taskId) && isValidId(activityId)
+            && isTeamMember()
+            && isValidTaskActivity(incoming(), workspaceId, taskId)
+            && incoming().actorEmail == request.auth.token.email
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/tasks/$(taskId));
+
+          allow delete: if isValidId(workspaceId) && isValidId(taskId) && isValidId(activityId) && isAdmin();
+        }
+      }
+    }
+  }
+}

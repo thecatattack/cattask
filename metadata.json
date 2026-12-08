@@ -1,0 +1,6 @@
+{
+  "name": "CatTask — FRC #451 Cat Attack",
+  "description": "Real-time monday.com-style project management hub with task boards, Gantt charts, Kanban, task cards, calendar, and live team chat for FRC Team #451 Cat Attack.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

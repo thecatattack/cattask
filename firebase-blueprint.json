@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private user account profile, preferences, and team verification status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "photoURL": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "passkeyVerified": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "removed"] },
+        "defaultTheme": { "type": "string", "enum": ["dark", "light"] },
+        "defaultView": { "type": "string", "enum": ["table", "gantt", "kanban", "cards", "calendar"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "passkeyVerified", "status", "defaultTheme", "defaultView", "createdAt", "updatedAt"]
+    },
+    "TeamRosterMember": {
+      "title": "TeamRosterMember",
+      "description": "Verified FRC #451 team member entry used for assigning tasks and verifying active team membership.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "photoURL": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "passkey": { "type": "string", "minLength": 6, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "removed"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "passkey", "status", "joinedAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Verified admin grant record unlocked via team admin passcode or admin promotion.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "passcode": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "passcode", "grantedAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Team workspace containing build-stage groups, enabled view tabs, and tasks.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "enum": ["FRC451"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "enabledTabs": { "type": "array", "description": "Subset of table, gantt, kanban, cards, calendar" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "name", "description", "enabledTabs", "createdByUid", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "TaskGroup": {
+      "title": "TaskGroup",
+      "description": "Task group within a workspace (defaults to Design, Machining, Assembly, Testing).",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "enum": ["FRC451"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "color": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "orderIndex": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "workspaceId", "title", "color", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Individual task row displayed across Main Table, Gantt, Kanban, Task Cards, and Calendar.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "enum": ["FRC451"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "supervisorEmail": { "type": "string", "minLength": 0, "maxLength": 150 },
+        "assignedEmails": { "type": "array", "description": "Up to 15 assigned member Google emails" },
+        "startDate": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "dueDate": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Not Started", "Working on It", "Stuck", "Ready for Review", "Done"] },
+        "priority": { "type": "string", "enum": ["Critical", "High", "Medium", "Low"] },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 4000 },
+        "orderIndex": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "workspaceId", "groupId", "title", "supervisorEmail", "assignedEmails", "startDate", "dueDate", "status", "priority", "notes", "orderIndex", "createdByUid", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "TaskMessage": {
+      "title": "TaskMessage",
+      "description": "Real-time chat comment attached to a specific task.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "enum": ["FRC451"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "workspaceId", "taskId", "authorUid", "authorName", "authorEmail", "text", "createdAt"]
+    },
+    "TaskActivity": {
+      "title": "TaskActivity",
+      "description": "Chronological activity log entry for a task.",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "enum": ["FRC451"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "workspaceId", "taskId", "actorUid", "actorName", "actorEmail", "action", "details", "createdAt"]
+    },
+    "UserActivity": {
+      "title": "UserActivity",
+      "description": "Personal activity log entry shown on a user's Account page.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "taskId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "taskTitle": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "workspaceId", "workspaceName", "taskId", "taskTitle", "action", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account documents readable only by the owner or team admins."
+    },
+    "/users/{uid}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/UserActivity" },
+      "description": "Personal activity feed for the account owner."
+    },
+    "/teamRoster/{uid}": {
+      "schema": { "$ref": "#/entities/TeamRosterMember" },
+      "description": "Verified active FRC #451 team member directory."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Verified team administrator access grants."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Project workspaces shared across verified FRC #451 members."
+    },
+    "/workspaces/{workspaceId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/TaskGroup" },
+      "description": "Task groups (build stages) inside a workspace."
+    },
+    "/workspaces/{workspaceId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "Tasks belonging to a workspace."
+    },
+    "/workspaces/{workspaceId}/tasks/{taskId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TaskMessage" },
+      "description": "Live chat messages for a task."
+    },
+    "/workspaces/{workspaceId}/tasks/{taskId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/TaskActivity" },
+      "description": "Audit trail of edits on a task."
+    }
+  }
+}
